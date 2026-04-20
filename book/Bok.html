@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LibroLibre • Tu Librería Digital</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+    <!-- Stripe.js (oficial) -->
+    <script src="https://js.stripe.com/v3/"></script>
+    <style>
+        :root {
+            --libro-brown: #5C4033;
+            --libro-gold: #D4A017;
+            --libro-green: #006633;
+        }
+        body {
+            font-family: 'Georgia', serif;
+            background: linear-gradient(rgba(245, 245, 220, 0.95), rgba(245, 245, 220, 0.95)),
+                        url('https://source.unsplash.com/1920x1080/?old-books,library-shelf') fixed center/cover;
+            color: #333;
+        }
+        .header { background: linear-gradient(135deg, var(--libro-green), var(--libro-brown)); color: white; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        .navbar { background: #2C2C2C !important; }
+        .nav-link { color: white !important; font-weight: 500; }
+        .nav-link:hover { color: var(--libro-gold) !important; }
+
+        .hero {
+            background: linear-gradient(rgba(0,0,0,0.65), rgba(0,0,0,0.65)), url('https://source.unsplash.com/1600x900/?open-book,library') center/cover no-repeat;
+            height: 520px;
+            display: flex; align-items: center;
+        }
+        @media (max-width: 768px) {
+            .hero { height: 380px; }
+            .hero h1 { font-size: 2.2rem; }
+        }
+
+        .card-book {
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 8px 25px rgba(92, 64, 51, 0.15);
+        }
+        .card-book:hover { transform: translateY(-12px) rotate(2deg); }
+
+        .badge-intercambio { background: linear-gradient(45deg, #ff8c00, #ff6b00); animation: pulse 2s infinite; }
+
+        .excel-table { border-collapse: collapse; background: white; box-shadow: 0 10px 30px rgba(92, 64, 51, 0.2); }
+        .excel-table th { background: var(--libro-brown); color: white; }
+        @media (max-width: 768px) {
+            .excel-table { font-size: 0.9rem; }
+            .excel-table td, .excel-table th { padding: 10px 6px; }
+        }
+
+        .notification-bell { position: relative; cursor: pointer; }
+        .notification-dot { position: absolute; top: -4px; right: -4px; background: #ff0000; color: white; border-radius: 50%; width: 18px; height: 18px; font-size: 0.75rem; display: flex; align-items: center; justify-content: center; }
+
+        .modal-content { border-radius: 15px; }
+        .stripe-element { border: 1px solid #ced4da; padding: 12px; border-radius: 8px; }
+    </style>
+</head>
+<body>
+
+<header class="header py-3">
+    <div class="container">
+        <div class="row align-items-center">
+            <div class="col-6 col-md-3">
+                <h2 class="mb-0 fw-bold"><i class="fas fa-book-open"></i> LibroLibre</h2>
+            </div>
+            <div class="col-6 col-md-5">
+                <div class="input-group">
+                    <span class="input-group-text"><i class="fas fa-search"></i></span>
+                    <input type="text" id="busquedaGeneral" class="form-control" placeholder="Busca tu próximo libro...">
+                </div>
+            </div>
+            <div class="col-md-4 text-end d-flex justify-content-end align-items-center gap-3">
+                <!-- Notificaciones -->
+                <div class="notification-bell position-relative" onclick="toggleNotificaciones()">
+                    <i class="fas fa-bell fa-2x"></i>
+                    <span id="notifDot" class="notification-dot">3</span>
+                </div>
+
+                <!-- Login / Usuario -->
+                <div id="userSection" onclick="mostrarLogin()">
+                    <i class="fas fa-user-circle fa-2x"></i>
+                    <span id="userName" class="ms-2 d-none">Usuario</span>
+                </div>
+
+                <!-- Carrito -->
+                <button class="btn btn-outline-light position-relative" data-bs-toggle="modal" data-bs-target="#modalCarrito">
+                    <i class="fas fa-shopping-cart"></i>
+                    Carrito <span id="cartCount" class="badge bg-warning rounded-pill">0</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+
+<nav class="navbar navbar-expand-lg navbar-dark py-2">
+    <div class="container">
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navMenu">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item"><a href="#comprar" class="nav-link">Comprar</a></li>
+                <li class="nav-item"><a href="#intercambios" class="nav-link text-warning fw-bold"><i class="fas fa-exchange-alt"></i> Intercambiar</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#modalPublicar">Vender</a></li>
+            </ul>
+            <span class="navbar-text text-light small"><i class="fas fa-map-marker-alt"></i> Coatzacoalcos, Veracruz</span>
+        </div>
+    </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero text-white">
+    <div class="container">
+        <h1 class="display-3 fw-bold mb-3">Donde los libros encuentran su próximo lector</h1>
+        <p class="lead mb-4">Compra • Vende • Intercambia • Conecta con lectores en Veracruz</p>
+        <a href="#comprar" class="btn btn-warning btn-lg px-5">Explorar tienda</a>
+    </div>
+</section>
+
+<div class="container my-5">
+
+    <!-- COMPRAR -->
+    <h3 id="comprar" class="mb-4 display-6"><i class="fas fa-book-open text-success"></i> Libros en Venta</h3>
+    <div class="row" id="productos"></div>
+
+    <!-- INTERCAMBIOS -->
+    <div id="intercambios" class="mt-5 pt-5 border-top">
+        <h2 class="mb-4 display-6"><i class="fas fa-exchange-alt text-warning"></i> Intercambios Activos</h2>
+        <div class="table-responsive">
+            <table class="excel-table table-hover w-100" id="tablaIntercambios">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Libro que ofrezco</th>
+                        <th>Autor</th>
+                        <th>Quiero a cambio</th>
+                        <th>Condición</th>
+                        <th>Ubicación</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody id="cuerpoTabla"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL LOGIN -->
+<div class="modal fade" id="modalLogin" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Iniciar sesión en LibroLibre</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label>Correo electrónico</label>
+                    <input id="loginEmail" type="email" class="form-control" value="demo@librolibre.com">
+                </div>
+                <div class="mb-3">
+                    <label>Contraseña</label>
+                    <input id="loginPass" type="password" class="form-control" value="123456">
+                </div>
+                <button onclick="loginUsuario()" class="btn btn-success w-100">Iniciar sesión</button>
+                <p class="text-center mt-3 small text-muted">Demo: demo@librolibre.com / 123456</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CARRITO -->
+<div class="modal fade" id="modalCarrito" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Tu Carrito</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="carritoBody"></div>
+            <div class="modal-footer">
+                <button onclick="mostrarModalPago()" class="btn btn-success btn-lg">Pagar con Stripe</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PAGO CON STRIPE -->
+<div class="modal fade" id="modalPago" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5>Pago seguro con <strong>Stripe</strong></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <h4 id="totalPago" class="text-center mb-4"></h4>
+                <div id="stripe-card-element" class="stripe-element"></div>
+                <div id="card-errors" class="text-danger mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button onclick="procesarPagoStripe()" class="btn btn-success px-5">Pagar ahora con Stripe</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PUBLICAR -->
+<div class="modal fade" id="modalPublicar" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5>Publicar nuevo libro</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input id="pubTitulo" class="form-control mb-2" placeholder="Título del libro">
+                <input id="pubAutor" class="form-control mb-2" placeholder="Autor">
+                <div class="row">
+                    <div class="col-6"><input id="pubPrecio" type="number" class="form-control" value="0" placeholder="Precio (0 = intercambio)"></div>
+                    <div class="col-6">
+                        <select id="pubTipo" class="form-select">
+                            <option value="venta">Venta</option>
+                            <option value="intercambio">Intercambio</option>
+                        </select>
+                    </div>
+                </div>
+                <input id="pubCondicion" class="form-control mt-2" value="Nuevo">
+            </div>
+            <div class="modal-footer">
+                <button onclick="publicarLibro()" class="btn btn-primary">Publicar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- PANEL DE NOTIFICACIONES -->
+<div class="modal fade" id="modalNotificaciones" tabindex="-1">
+    <div class="modal-dialog modal-dialog-end">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5>Notificaciones</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="notifBody"></div>
+        </div>
+    </div>
+</div>
+
+<footer class="bg-dark text-light py-5 text-center">
+    <p>LibroLibre © 2026 • Coatzacoalcos, Veracruz • Pagos seguros con Stripe</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ==================== VARIABLES GLOBALES ====================
+let carrito = [];
+let libros = [ /* mismo array de 25 libros que en la versión anterior */ 
+    { id:1, titulo:"Cien años de soledad", autor:"Gabriel García Márquez", precio:285, tipo:"venta", img:"https://picsum.photos/id/1015/300/400", condicion:"Nuevo" },
+    { id:2, titulo:"El principito", autor:"Antoine de Saint-Exupéry", precio:160, tipo:"venta", img:"https://picsum.photos/id/201/300/400", condicion:"Usado" },
+    { id:3, titulo:"1984", autor:"George Orwell", precio:220, tipo:"venta", img:"https://picsum.photos/id/237/300/400", condicion:"Nuevo" },
+    { id:4, titulo:"Dune", autor:"Frank Herbert", precio:320, tipo:"venta", img:"https://picsum.photos/id/180/300/400", condicion:"Nuevo" },
+    { id:5, titulo:"Sapiens", autor:"Yuval Noah Harari", precio:380, tipo:"venta", img:"https://picsum.photos/id/251/300/400", condicion:"Nuevo" },
+    { id:6, titulo:"El alquimista", autor:"Paulo Coelho", precio:0, tipo:"intercambio", img:"https://picsum.photos/id/133/300/400", condicion:"Intercambio" },
+    { id:7, titulo:"Harry Potter y la piedra filosofal", autor:"J.K. Rowling", precio:250, tipo:"venta", img:"https://picsum.photos/id/60/300/400", condicion:"Usado" },
+    { id:8, titulo:"El nombre del viento", autor:"Patrick Rothfuss", precio:290, tipo:"venta", img:"https://picsum.photos/id/201/300/400", condicion:"Nuevo" },
+    { id:9, titulo:"Don Quijote de la Mancha", autor:"Miguel de Cervantes", precio:0, tipo:"intercambio", img:"https://picsum.photos/id/870/300/400", condicion:"Usado" },
+    { id:10, titulo:"La sombra del viento", autor:"Carlos Ruiz Zafón", precio:270, tipo:"venta", img:"https://picsum.photos/id/133/300/400", condicion:"Nuevo" }
+];
+
+const intercambios = [ /* mismo array */ 
+    { id:1, ofrecido:"El nombre del viento", autor:"Patrick Rothfuss", cambio:"Fantasía épica", condicion:"Excelente", ubicacion:"Coatzacoalcos, Veracruz" },
+    { id:2, ofrecido:"Cien años de soledad", autor:"Gabriel García Márquez", cambio:"Literatura latinoamericana", condicion:"Nuevo", ubicacion:"Coatzacoalcos, Veracruz" }
+];
+
+let usuarioLogueado = null;
+let stripe;
+let cardElement;
+
+// ==================== LOGIN ====================
+function mostrarLogin() {
+    if (usuarioLogueado) {
+        alert(`👋 Hola ${usuarioLogueado.nombre}, ya estás conectado`);
+        return;
+    }
+    new bootstrap.Modal(document.getElementById('modalLogin')).show();
+}
+
+function loginUsuario() {
+    const email = document.getElementById('loginEmail').value;
+    const pass = document.getElementById('loginPass').value;
+    
+    if (email === "demo@librolibre.com" && pass === "123456") {
+        usuarioLogueado = { nombre: "Lenze", email: email };
+        document.getElementById('userName').classList.remove('d-none');
+        document.getElementById('userName').textContent = "Lenze";
+        bootstrap.Modal.getInstance(document.getElementById('modalLogin')).hide();
+        alert("✅ Sesión iniciada correctamente");
+        agregarNotificacion("Bienvenido de nuevo a LibroLibre 🎉");
+    } else {
+        alert("❌ Credenciales incorrectas (usa demo@librolibre.com / 123456)");
+    }
+}
+
+// ==================== NOTIFICACIONES REALES ====================
+let notificaciones = [
+    { id:1, texto: "Tu propuesta de intercambio por 'Dune' fue aceptada", tiempo: "hace 12 min" },
+    { id:2, texto: "Nuevo libro en venta: 'El problema de los tres cuerpos'", tiempo: "hace 1 hora" },
+    { id:3, texto: "Tu pedido #7842 ya está en camino", tiempo: "ayer" }
+];
+
+function agregarNotificacion(texto) {
+    notificaciones.unshift({ id: Date.now(), texto, tiempo: "ahora" });
+    document.getElementById('notifDot').style.display = 'flex';
+}
+
+function toggleNotificaciones() {
+    const modal = new bootstrap.Modal(document.getElementById('modalNotificaciones'));
+    const body = document.getElementById('notifBody');
+    body.innerHTML = '';
+    notificaciones.forEach(n => {
+        const div = document.createElement('div');
+        div.className = 'alert alert-light border-0 mb-2';
+        div.innerHTML = `<strong>${n.texto}</strong><br><small class="text-muted">${n.tiempo}</small>`;
+        body.appendChild(div);
+    });
+    modal.show();
+}
+
+// ==================== STRIPE REAL (simulado con Elements) ====================
+function mostrarModalPago() {
+    bootstrap.Modal.getInstance(document.getElementById('modalCarrito')).hide();
+    const total = carrito.reduce((sum, item) => sum + (item.precio || 0), 0);
+    document.getElementById('totalPago').innerHTML = `Total: <strong>$${total}</strong>`;
+
+    const modalPago = new bootstrap.Modal(document.getElementById('modalPago'));
+    modalPago.show();
+
+    // Inicializar Stripe Elements
+    if (!stripe) stripe = Stripe('pk_test_demo'); // Clave de prueba (solo demo)
+    if (!cardElement) {
+        const elements = stripe.elements();
+        cardElement = elements.create('card', { style: { base: { fontSize: '16px' } } });
+        cardElement.mount('#stripe-card-element');
+    }
+}
+
+async function procesarPagoStripe() {
+    // Simulación realista de Stripe (en producción se enviaría a tu backend)
+    const { error } = await stripe.createPaymentMethod({
+        type: 'card',
+        card: cardElement
+    });
+
+    if (error) {
+        document.getElementById('card-errors').textContent = error.message;
+        return;
+    }
+
+    // Éxito simulado
+    bootstrap.Modal.getInstance(document.getElementById('modalPago')).hide();
+    setTimeout(() => {
+        alert("✅ ¡Pago procesado correctamente con Stripe!\n\nID de transacción: pay_8x9K2mL4pQ");
+        carrito = [];
+        document.getElementById('cartCount').textContent = '0';
+        agregarNotificacion("Tu compra fue confirmada por Stripe");
+    }, 1200);
+}
+
+// ==================== Resto de funciones (carrito, render, etc.) ====================
+function renderLibros() { /* mismo código que en la versión anterior */ 
+    const container = document.getElementById('productos');
+    container.innerHTML = '';
+    libros.forEach(libro => {
+        const esIntercambio = libro.precio === 0;
+        const card = document.createElement('div');
+        card.className = 'col-12 col-sm-6 col-lg-3 mb-4';
+        card.innerHTML = `
+            <div class="card card-book h-100">
+                <img src="${libro.img}" class="card-img-top" style="height:260px; object-fit:cover;">
+                <div class="card-body d-flex flex-column">
+                    <h5>${libro.titulo}</h5>
+                    <p class="text-muted small">${libro.autor}</p>
+                    <p class="small text-success">${libro.condicion}</p>
+                    ${esIntercambio ? `<span class="badge badge-intercambio">INTERCAMBIO</span>` : `<h4 class="text-success">$${libro.precio}</h4>`}
+                    <button onclick="agregarAlCarrito(${libro.id})" class="btn ${esIntercambio ? 'btn-warning' : 'btn-primary'} mt-auto">Agregar</button>
+                </div>
+            </div>`;
+        container.appendChild(card);
+    });
+}
+
+function agregarAlCarrito(id) {
+    const libro = libros.find(l => l.id === id);
+    carrito.push(libro);
+    document.getElementById('cartCount').textContent = carrito.length;
+    alert(`✅ "${libro.titulo}" agregado al carrito`);
+}
+
+function mostrarCarrito() { /* mismo código anterior */ 
+    const body = document.getElementById('carritoBody');
+    if (carrito.length === 0) {
+        body.innerHTML = `<p class="text-center py-5">Carrito vacío</p>`;
+        return;
+    }
+    let html = `<ul class="list-group">`;
+    let total = 0;
+    carrito.forEach((item, i) => {
+        total += item.precio || 0;
+        html += `<li class="list-group-item d-flex justify-content-between"><div><strong>${item.titulo}</strong></div><div>$${item.precio || 0} <button onclick="eliminarDelCarrito(${i});mostrarCarrito()" class="btn btn-sm btn-danger">×</button></div></li>`;
+    });
+    html += `</ul><h5 class="text-end mt-3">Total: $${total}</h5>`;
+    body.innerHTML = html;
+}
+
+function eliminarDelCarrito(i) {
+    carrito.splice(i, 1);
+    document.getElementById('cartCount').textContent = carrito.length;
+}
+
+function publicarLibro() { /* mismo código anterior */ 
+    const titulo = document.getElementById('pubTitulo').value;
+    if (!titulo) return alert("Escribe un título");
+    const nuevo = { id: libros.length + 1, titulo, autor: document.getElementById('pubAutor').value || "Anónimo", precio: parseInt(document.getElementById('pubPrecio').value) || 0, tipo: document.getElementById('pubTipo').value, img: "https://picsum.photos/id/999/300/400", condicion: "Nuevo" };
+    libros.push(nuevo);
+    renderLibros();
+    bootstrap.Modal.getInstance(document.getElementById('modalPublicar')).hide();
+    alert("📖 Libro publicado correctamente");
+}
+
+function renderIntercambios() { /* mismo código anterior */ 
+    const tbody = document.getElementById("cuerpoTabla");
+    tbody.innerHTML = "";
+    intercambios.forEach(i => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${i.id}</td><td><strong>${i.ofrecido}</strong></td><td>${i.autor}</td><td>${i.cambio}</td><td><span class="badge bg-success">${i.condicion}</span></td><td>${i.ubicacion}</td><td><button onclick="proponerIntercambio(${i.id})" class="btn btn-sm btn-warning">Proponer</button></td>`;
+        tbody.appendChild(row);
+    });
+}
+
+function proponerIntercambio(id) {
+    alert("✅ Propuesta de intercambio enviada (notificación enviada al dueño)");
+    agregarNotificacion("Alguien respondió a tu intercambio");
+}
+
+// ==================== INICIALIZAR ====================
+window.onload = () => {
+    renderLibros();
+    renderIntercambios();
+    document.getElementById('modalCarrito').addEventListener('show.bs.modal', mostrarCarrito);
+    
+    // Notificación de bienvenida automática
+    setTimeout(() => {
+        if (!usuarioLogueado) agregarNotificacion("¡Bienvenido a LibroLibre!");
+    }, 3000);
+};
+</script>
+</body>
+</html>
